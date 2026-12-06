@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Audio — Clonar Voz (Modal GPU)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="studio-body">
+  <header class="studio-topbar">
+    <div class="studio-brand">
+      <img src="/logo.png" alt="Master Audio" class="studio-logo" />
+      <nav class="studio-nav" aria-label="Navegação do estúdio">
+        <a href="/studio" class="nav-link">Estúdio de Spot</a>
+        <a href="/clonar" class="nav-link active">Clonar Voz</a>
+      </nav>
+    </div>
+    <div class="studio-user">
+      <span id="studioUserLabel" class="user-pill">Estabelecimento</span>
+      <button type="button" id="studioLogoutBtn" class="logout-pill">Sair</button>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <section class="studio-card" aria-label="Clonagem de voz">
+      <div class="studio-header">
+        <span class="badge">Chatterbox PT-BR · Modal GPU</span>
+        <h1>Clonar uma voz</h1>
+        <p>Envie uma amostra limpa de 1 a 30 segundos (WAV, MP3 ou M4A). O áudio será convertido para WAV e salvo para gerar spots na GPU do Modal.</p>
+      </div>
+
+      <form id="cloneForm" novalidate>
+        <div class="field-group">
+          <label for="voiceName">Nome da voz</label>
+          <input
+            type="text"
+            id="voiceName"
+            name="voiceName"
+            maxlength="80"
+            placeholder="Ex: Locutor João • Varejo"
+            required
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="referenceFile">Áudio de referência (1s a 30s)</label>
+          <input
+            type="file"
+            id="referenceFile"
+            name="referenceFile"
+            class="file-input"
+            accept="audio/*,.wav,.mp3,.m4a,.ogg"
+            required
+          />
+        </div>
+
+        <div id="cloneFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+        <button type="submit" id="cloneBtn" class="submit-btn">
+          <span class="btn-text">Salvar voz clonada</span>
+          <span class="btn-loader" aria-hidden="true" hidden></span>
+        </button>
+      </form>
+
+      <div class="voices-section">
+        <div class="voices-header">
+          <h2>Vozes clonadas salvas</h2>
+          <a href="/studio" class="inline-link">Ir para o Estúdio →</a>
+        </div>
+        <div id="voicesList" class="voices-list">
+          <p class="empty-voices">Carregando vozes...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/clonar.js"></script>
+</body>
+</html>

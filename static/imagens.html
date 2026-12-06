@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Audio — Gerenciador de Imagens PNG</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="studio-body">
+  <header class="studio-topbar">
+    <div class="studio-brand">
+      <img src="/logo.png" alt="Master Audio" class="studio-logo" />
+      <nav class="studio-nav" aria-label="Navegação">
+        <a href="/studio" class="nav-link">Estúdio de Spot</a>
+        <a href="/clonar" class="nav-link">Clonar Voz</a>
+        <a href="/imagens" class="nav-link active">Imagens PNG</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="gallery-main">
+    <section class="gallery-card" aria-label="Pastas e upload de PNGs">
+      <div class="studio-header">
+        <span class="badge">PNG Transparente</span>
+        <h1>Pastas e Imagens</h1>
+        <p>Crie pastas, envie imagens PNG com fundo transparente e copie as URLs geradas.</p>
+      </div>
+
+      <!-- Criar nova pasta -->
+      <form id="createFolderForm" class="folder-create-form" novalidate>
+        <input
+          type="text"
+          id="folderNameInput"
+          placeholder="Nome da nova pasta (ex: logos, produtos)"
+          maxlength="60"
+          required
+        />
+        <button type="submit" class="inline-action-btn">Criar pasta</button>
+      </form>
+
+      <!-- Lista de pastas -->
+      <div id="foldersBar" class="folders-bar" role="tablist" aria-label="Pastas"></div>
+
+      <!-- Área de upload da pasta selecionada -->
+      <div id="uploadPanel" class="upload-panel" hidden>
+        <div class="upload-panel-header">
+          <div>
+            <h2 id="activeFolderTitle">Pasta</h2>
+            <span id="activeFolderCount" class="folder-count">0 imagens</span>
+          </div>
+          <div class="upload-actions">
+            <label for="pngFileInput" class="upload-btn-label">
+              + Subir PNG(s)
+              <input
+                type="file"
+                id="pngFileInput"
+                accept="image/png,.png"
+                multiple
+                hidden
+              />
+            </label>
+            <button type="button" id="deleteFolderBtn" class="delete-voice-btn">Excluir pasta</button>
+          </div>
+        </div>
+
+        <div id="galleryFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+        <!-- Grade de imagens com URLs -->
+        <div id="imagesGrid" class="images-grid"></div>
+      </div>
+
+      <div id="emptyFoldersState" class="empty-voices" hidden>
+        Crie sua primeira pasta acima para começar a enviar imagens PNG.
+      </div>
+    </section>
+  </main>
+
+  <script src="/imagens.js"></script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Audio — Estúdio de Narração</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="studio-body">
+  <header class="studio-topbar">
+    <div class="studio-brand">
+      <img src="/logo.png" alt="Master Audio" class="studio-logo" />
+      <nav class="studio-nav" aria-label="Navegação do estúdio">
+        <a href="/studio" class="nav-link active">Estúdio de Spot</a>
+        <a href="/clonar" class="nav-link">Clonar Voz</a>
+      </nav>
+    </div>
+    <div class="studio-user">
+      <span id="studioUserLabel" class="user-pill">Estabelecimento</span>
+      <button type="button" id="studioLogoutBtn" class="logout-pill">Sair</button>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <section class="studio-card" aria-label="Gerador de áudio">
+      <div class="studio-header">
+        <span class="badge">Produção de Áudio</span>
+        <h1>Crie sua narração</h1>
+        <p>Gere a locução no Qwen3 TTS e faça a mixagem automática com ducking em WAV.</p>
+      </div>
+
+      <!-- Abas -->
+      <div class="tabs" role="tablist" aria-label="Modo de criação">
+        <button
+          type="button"
+          class="tab-btn active"
+          role="tab"
+          id="tabPaste"
+          aria-selected="true"
+          aria-controls="panelPaste"
+          data-mode="paste"
+        >
+          Colar narração
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          id="tabAi"
+          aria-selected="false"
+          aria-controls="panelAi"
+          data-mode="ai"
+        >
+          Gerar com IA
+        </button>
+      </div>
+
+      <form id="audioForm" novalidate>
+        <!-- Aba 1: Colar narração -->
+        <div id="panelPaste" class="tab-panel" role="tabpanel" aria-labelledby="tabPaste">
+          <div class="field-group">
+            <label for="narrationText">Colar narração</label>
+            <textarea
+              id="narrationText"
+              name="narrationText"
+              rows="5"
+              maxlength="4000"
+              placeholder="Cole aqui o texto completo da sua narração..."
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Aba 2: Gerar com IA -->
+        <div id="panelAi" class="tab-panel" role="tabpanel" aria-labelledby="tabAi" hidden>
+          <div class="field-group">
+            <label for="aiPrompt">Descreva o tema ou oferta para a IA criar a narração</label>
+            <textarea
+              id="aiPrompt"
+              name="aiPrompt"
+              rows="4"
+              maxlength="3000"
+              placeholder="Ex: Promoção de fim de semana com 20% de desconto em toda a loja, tom animado e urgente."
+            ></textarea>
+          </div>
+          <div class="field-group">
+            <label for="aiTone">Estilo da locução</label>
+            <select id="aiTone" name="aiTone">
+              <option value="Varejo / Oferta">Varejo / Oferta</option>
+              <option value="Institucional / Corporativo">Institucional / Corporativo</option>
+              <option value="Jovem / Descontraído">Jovem / Descontraído</option>
+              <option value="Sofisticado / Premium">Sofisticado / Premium</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Escolha o fundo & Escolha a voz -->
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="musicFile">Escolha o fundo (MP3, WAV, M4A)</label>
+            <input
+              type="file"
+              id="musicFile"
+              name="musicFile"
+              class="file-input"
+              accept="audio/*,.mp3,.wav,.m4a"
+            />
+          </div>
+
+          <div class="field-group">
+            <div class="label-row">
+              <label for="voiceSelect">Escolha a voz (Modal GPU)</label>
+              <a href="/clonar" class="inline-link">+ Clonar voz</a>
+            </div>
+            <select id="voiceSelect" name="voiceSelect" required>
+              <option value="">Carregando vozes...</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Ajustes da mixagem (padrão 5.6s e 12 dB) -->
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="entrySeconds">Entrada da voz (segundos)</label>
+            <div class="inline-field">
+              <input
+                type="number"
+                id="entrySeconds"
+                name="entrySeconds"
+                min="0"
+                max="30"
+                step="0.1"
+                value="5.6"
+                required
+              />
+              <button type="button" id="suggestEntryBtn" class="inline-btn" disabled>
+                Sugerir
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="duckDb">Redução da música durante a fala (dB)</label>
+            <input
+              type="number"
+              id="duckDb"
+              name="duckDb"
+              min="6"
+              max="36"
+              step="1"
+              value="12"
+              required
+            />
+          </div>
+        </div>
+
+        <div id="studioFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+        <button type="submit" id="generateAudioBtn" class="submit-btn">
+          <span class="btn-text">Gerar áudio</span>
+          <span class="btn-loader" aria-hidden="true" hidden></span>
+        </button>
+      </form>
+
+      <!-- Resultado final WAV -->
+      <div id="spotOutput" class="spot-output" hidden>
+        <div class="spot-output-header">
+          <span>Spot pronto para ouvir</span>
+          <a id="spotDownload" class="download-link" download="spot-masteraudio.wav">Baixar WAV</a>
+        </div>
+        <audio id="spotPreview" controls class="spot-audio"></audio>
+      </div>
+    </section>
+  </main>
+
+  <script src="/studio.js"></script>
+</body>
+</html>

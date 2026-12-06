@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Audio — Login com OTP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="split-layout">
+    <!-- Lado Esquerdo: Logo -->
+    <section class="brand-panel" aria-label="Identidade visual Master Audio">
+      <div class="brand-content">
+        <img
+          src="/logo.png"
+          alt="Logo Master Audio"
+          class="brand-logo"
+        />
+        <p class="brand-tagline">
+          Acesse sua conta com segurança usando código de verificação via WhatsApp.
+        </p>
+      </div>
+    </section>
+
+    <!-- Lado Direito: Formulário de Login OTP -->
+    <section class="form-panel" aria-label="Login com código OTP">
+      <div class="form-card">
+        <header class="form-header">
+          <span class="badge">Acesso Rápido</span>
+          <h1>Entrar com OTP</h1>
+          <p id="loginSubtitle">Informe o WhatsApp cadastrado para receber seu código de acesso.</p>
+        </header>
+
+        <!-- Etapa 1: Informar WhatsApp -->
+        <form id="requestOtpForm" novalidate>
+          <div class="field-group">
+            <label for="loginWhatsapp">WhatsApp cadastrado</label>
+            <input
+              type="tel"
+              id="loginWhatsapp"
+              name="whatsapp"
+              placeholder="(11) 99999-9999"
+              inputmode="numeric"
+              maxlength="15"
+              autocomplete="tel"
+              required
+            />
+          </div>
+
+          <div id="requestFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+          <button type="submit" id="sendOtpBtn" class="submit-btn">
+            <span class="btn-text">Enviar código OTP</span>
+            <span class="btn-loader" aria-hidden="true" hidden></span>
+          </button>
+        </form>
+
+        <!-- Etapa 2: Validar OTP -->
+        <form id="verifyOtpForm" novalidate hidden>
+          <div class="test-code-banner" id="testCodeBanner">
+            Código de teste: <strong id="testCodeValue">123456</strong>
+          </div>
+
+          <div class="field-group">
+            <label for="otpCode">Código de verificação (6 dígitos)</label>
+            <input
+              type="text"
+              id="otpCode"
+              name="code"
+              class="otp-input"
+              placeholder="000000"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              required
+            />
+          </div>
+
+          <div id="verifyFeedback" class="feedback" role="status" aria-live="polite" hidden></div>
+
+          <button type="submit" id="verifyOtpBtn" class="submit-btn">
+            <span class="btn-text">Validar e entrar</span>
+            <span class="btn-loader" aria-hidden="true" hidden></span>
+          </button>
+
+          <button type="button" id="changeWhatsappBtn" class="secondary-btn">
+            Alterar WhatsApp
+          </button>
+        </form>
+
+        <!-- Estado autenticado -->
+        <div id="loggedInView" class="logged-in-view" hidden>
+          <div class="feedback success" id="welcomeSummary"></div>
+          <button type="button" id="logoutBtn" class="secondary-btn">
+            Sair da conta
+          </button>
+        </div>
+
+        <footer class="form-footer">
+          Ainda não tem cadastro? <a href="/">Cadastrar estabelecimento</a>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <script src="/login.js"></script>
+</body>
+</html>
