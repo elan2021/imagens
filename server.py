@@ -41,13 +41,17 @@ load_dotenv(BASE_DIR / ".env")
 
 def get_turso_http_url() -> str:
     """Convert libsql:// URL to https://.../v2/pipeline for Turso Hrana HTTP API."""
-    raw_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    raw_url = os.environ.get("TURSO_DATABASE_URL", "").strip().strip('"').strip("'")
+    if raw_url.startswith("TURSO_DATABASE_URL="):
+        raw_url = raw_url[len("TURSO_DATABASE_URL=") :].strip().strip('"').strip("'")
     if not raw_url:
         raise RuntimeError("TURSO_DATABASE_URL is not configured.")
     if raw_url.startswith("libsql://"):
         base_url = "https://" + raw_url[len("libsql://") :]
     elif raw_url.startswith(("https://", "http://")):
         base_url = raw_url
+    elif "://" not in raw_url:
+        base_url = "https://" + raw_url
     else:
         raise RuntimeError("Unsupported TURSO_DATABASE_URL scheme.")
     return base_url.rstrip("/") + "/v2/pipeline"
