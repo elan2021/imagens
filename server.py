@@ -116,8 +116,14 @@ def execute_turso(sql: str, params: list[Any] | None = None) -> dict[str, Any]:
     return first.get("response", {}).get("result", {})
 
 
+_schema_ready = False
+
+
 def ensure_schema() -> None:
     """Create required database tables if they do not already exist."""
+    global _schema_ready
+    if _schema_ready:
+        return
     execute_turso(
         """
         CREATE TABLE IF NOT EXISTS cadastros (
@@ -150,12 +156,38 @@ def ensure_schema() -> None:
             name TEXT NOT NULL,
             filename TEXT NOT NULL,
             duration_sec REAL NOT NULL DEFAULT 0,
+            wav_base64 TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         )
         """
     )
-    VOICES_DIR.mkdir(parents=True, exist_ok=True)
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        execute_turso("ALTER TABLE cloned_voices ADD COLUMN wav_base64 TEXT")
+    except Exception:
+        pass
+    execute_turso(
+        """
+        CREATE TABLE IF NOT EXISTS image_folders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+    execute_turso(
+        """
+        CREATE TABLE IF NOT EXISTS uploaded_images (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            folder_name TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            png_base64 TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(folder_name, filename)
+        )
+        """
+    )
+    _schema_ready = True
 
 
 class AppHandler(SimpleHTTPRequestHandler):
@@ -677,23 +709,30 @@ class AppHandler(SimpleHTTPRequestHandler):
                 {"ok": False, "error": f"Erro ao listar vozes: {exc}"},
             )
 
+    def _load_voice_wav_bytes(self, voice_id: int) -> bytes | None:
+        ensure_schema()
+        result = execute_turso(
+            "SELECT filename, wav_base64 FROM cloned_voices WHERE id = ? LIMIT 1",
+            [voice_id],
+        )
+        rows = result.get("rows", [])
+        if not rows:
+            return None
+        filename = rows[0][0].get("value")
+        wav_b64 = rows[0][1].get("value")
+        if wav_b64:
+            return base64.b64decode(wav_b64)
+        file_path = VOICES_DIR / str(filename)
+        if file_path.exists():
+            return file_path.read_bytes()
+        return None
+
     def _handle_voice_audio(self, voice_id: int) -> None:
         try:
-            ensure_schema()
-            result = execute_turso(
-                "SELECT filename FROM cloned_voices WHERE id = ? LIMIT 1",
-                [voice_id],
-            )
-            rows = result.get("rows", [])
-            if not rows:
+            body = self._load_voice_wav_bytes(voice_id)
+            if body is None:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Voz não encontrada."})
                 return
-            filename = rows[0][0].get("value")
-            file_path = VOICES_DIR / str(filename)
-            if not file_path.exists():
-                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Arquivo da voz não encontrado."})
-                return
-            body = file_path.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "audio/wav")
             self.send_header("Content-Length", str(len(body)))
@@ -752,13 +791,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             ensure_schema()
             filename = f"{uuid.uuid4().hex}.wav"
-            (VOICES_DIR / filename).write_bytes(wav_bytes)
             result = execute_turso(
                 """
-                INSERT INTO cloned_voices (cadastro_id, name, filename, duration_sec)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO cloned_voices (cadastro_id, name, filename, duration_sec, wav_base64)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                [cadastro_id, name, filename, duration_sec],
+                [cadastro_id, name, filename, duration_sec, wav_b64],
             )
             voice_id = result.get("last_insert_rowid")
             self._send_json(
@@ -891,17 +929,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         if voice_id is not None and str(voice_id).strip() != "":
             try:
                 vid = int(voice_id)
-                ensure_schema()
-                res = execute_turso("SELECT filename FROM cloned_voices WHERE id = ? LIMIT 1", [vid])
-                rows = res.get("rows", [])
-                if not rows:
+                ref_bytes = self._load_voice_wav_bytes(vid)
+                if ref_bytes is None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Voz clonada não encontrada."})
                     return
-                ref_path = VOICES_DIR / str(rows[0][0].get("value"))
-                if not ref_path.exists():
-                    self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Arquivo WAV da voz não encontrado."})
-                    return
-                ref_bytes = ref_path.read_bytes()
             except Exception as exc:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
                 return
@@ -970,27 +1001,38 @@ class AppHandler(SimpleHTTPRequestHandler):
         return cleaned[:60]
 
     def _handle_list_folders(self) -> None:
-        UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-        host = self.headers.get("Host", "127.0.0.1:8000")
-        scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
-        folders = []
-        for entry in sorted(UPLOADS_DIR.iterdir(), key=lambda p: p.name.lower()):
-            if not entry.is_dir():
-                continue
-            files = []
-            for f in sorted(entry.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-                if f.is_file() and f.suffix.lower() == ".png":
-                    rel_url = f"/uploads/{entry.name}/{f.name}"
-                    files.append(
-                        {
-                            "filename": f.name,
-                            "url": f"{scheme}://{host}{rel_url}",
-                            "path": rel_url,
-                            "sizeBytes": f.stat().st_size,
-                        }
-                    )
-            folders.append({"name": entry.name, "files": files})
-        self._send_json(HTTPStatus.OK, folders)
+        try:
+            ensure_schema()
+            host = self.headers.get("Host", "127.0.0.1:8000")
+            scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+
+            folders_res = execute_turso("SELECT name FROM image_folders ORDER BY name COLLATE NOCASE ASC")
+            images_res = execute_turso(
+                "SELECT folder_name, filename, size_bytes FROM uploaded_images ORDER BY id DESC"
+            )
+
+            by_folder: dict[str, list[dict[str, Any]]] = {}
+            for row in folders_res.get("rows", []):
+                by_folder[str(row[0].get("value"))] = []
+
+            for row in images_res.get("rows", []):
+                folder_name = str(row[0].get("value"))
+                filename = str(row[1].get("value"))
+                size_bytes = int(row[2].get("value") or 0)
+                rel_url = f"/uploads/{folder_name}/{filename}"
+                by_folder.setdefault(folder_name, []).append(
+                    {
+                        "filename": filename,
+                        "url": f"{scheme}://{host}{rel_url}",
+                        "path": rel_url,
+                        "sizeBytes": size_bytes,
+                    }
+                )
+
+            folders = [{"name": name, "files": files} for name, files in by_folder.items()]
+            self._send_json(HTTPStatus.OK, folders)
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
     def _handle_create_folder(self) -> None:
         data = self._read_json_body()
@@ -1000,22 +1042,31 @@ class AppHandler(SimpleHTTPRequestHandler):
         if len(folder_name) < 1:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Informe um nome válido para a pasta."})
             return
-        target = UPLOADS_DIR / folder_name
-        target.mkdir(parents=True, exist_ok=True)
-        self._send_json(HTTPStatus.CREATED, {"ok": True, "name": folder_name})
+        try:
+            ensure_schema()
+            execute_turso("INSERT OR IGNORE INTO image_folders (name) VALUES (?)", [folder_name])
+            self._send_json(HTTPStatus.CREATED, {"ok": True, "name": folder_name})
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
     def _handle_delete_folder(self, folder: str) -> None:
-        target = UPLOADS_DIR / folder
-        if not target.exists() or not target.is_dir():
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Pasta não encontrada."})
-            return
-        shutil.rmtree(target)
-        self._send_json(HTTPStatus.OK, {"ok": True})
+        try:
+            ensure_schema()
+            execute_turso("DELETE FROM uploaded_images WHERE folder_name = ?", [folder])
+            execute_turso("DELETE FROM image_folders WHERE name = ?", [folder])
+            self._send_json(HTTPStatus.OK, {"ok": True})
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
     def _handle_upload_png(self, folder: str) -> None:
-        target_dir = UPLOADS_DIR / folder
-        if not target_dir.exists() or not target_dir.is_dir():
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Pasta não encontrada."})
+        try:
+            ensure_schema()
+            exists_res = execute_turso("SELECT 1 FROM image_folders WHERE name = ? LIMIT 1", [folder])
+            if not exists_res.get("rows"):
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Pasta não encontrada."})
+                return
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
             return
 
         data = self._read_json_body(max_bytes=16 * 1024 * 1024)
@@ -1025,8 +1076,6 @@ class AppHandler(SimpleHTTPRequestHandler):
         raw_name = str(data.get("filename", "imagem.png"))
         stem = self._slugify(Path(raw_name).stem) or f"img-{uuid.uuid4().hex[:8]}"
         filename = f"{stem}.png"
-        if (target_dir / filename).exists():
-            filename = f"{stem}-{uuid.uuid4().hex[:6]}.png"
 
         png_b64 = str(data.get("pngBase64", "")).strip()
         if not png_b64:
@@ -1043,42 +1092,70 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Apenas imagens PNG válidas (até 10 MB) são aceitas."})
             return
 
-        (target_dir / filename).write_bytes(png_bytes)
-        host = self.headers.get("Host", "127.0.0.1:8000")
-        scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
-        rel_url = f"/uploads/{folder}/{filename}"
-        self._send_json(
-            HTTPStatus.CREATED,
-            {
-                "ok": True,
-                "file": {
-                    "filename": filename,
-                    "url": f"{scheme}://{host}{rel_url}",
-                    "path": rel_url,
-                    "sizeBytes": len(png_bytes),
+        try:
+            dup_res = execute_turso(
+                "SELECT 1 FROM uploaded_images WHERE folder_name = ? AND filename = ? LIMIT 1",
+                [folder, filename],
+            )
+            if dup_res.get("rows"):
+                filename = f"{stem}-{uuid.uuid4().hex[:6]}.png"
+
+            execute_turso(
+                """
+                INSERT INTO uploaded_images (folder_name, filename, size_bytes, png_base64)
+                VALUES (?, ?, ?, ?)
+                """,
+                [folder, filename, len(png_bytes), png_b64],
+            )
+            host = self.headers.get("Host", "127.0.0.1:8000")
+            scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+            rel_url = f"/uploads/{folder}/{filename}"
+            self._send_json(
+                HTTPStatus.CREATED,
+                {
+                    "ok": True,
+                    "file": {
+                        "filename": filename,
+                        "url": f"{scheme}://{host}{rel_url}",
+                        "path": rel_url,
+                        "sizeBytes": len(png_bytes),
+                    },
                 },
-            },
-        )
+            )
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
     def _handle_serve_upload(self, folder: str, filename: str) -> None:
-        file_path = UPLOADS_DIR / folder / filename
-        if not file_path.exists() or not file_path.is_file():
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Imagem não encontrada."})
-            return
-        body = file_path.read_bytes()
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "image/png")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            ensure_schema()
+            res = execute_turso(
+                "SELECT png_base64 FROM uploaded_images WHERE folder_name = ? AND filename = ? LIMIT 1",
+                [folder, filename],
+            )
+            rows = res.get("rows", [])
+            if not rows:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Imagem não encontrada."})
+                return
+            body = base64.b64decode(str(rows[0][0].get("value")))
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.end_headers()
+            self.wfile.write(body)
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
 
     def _handle_delete_upload(self, folder: str, filename: str) -> None:
-        file_path = UPLOADS_DIR / folder / filename
-        if not file_path.exists() or not file_path.is_file():
-            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Imagem não encontrada."})
-            return
-        file_path.unlink()
-        self._send_json(HTTPStatus.OK, {"ok": True})
+        try:
+            ensure_schema()
+            execute_turso(
+                "DELETE FROM uploaded_images WHERE folder_name = ? AND filename = ?",
+                [folder, filename],
+            )
+            self._send_json(HTTPStatus.OK, {"ok": True})
+        except Exception as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
 
 def run_server() -> None:
